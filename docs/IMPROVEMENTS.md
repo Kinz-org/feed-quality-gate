@@ -159,7 +159,7 @@ the same PR that fixes it.
   `fail`-severity result naming the empty feed), with the existing
   per-check tests unchanged.
 
-- [ ] **A missing or unreadable input file exits 1, the "data failed" code.**
+- [x] **A missing or unreadable input file exits 1, the "data failed" code.** (done 2026-12-04)
   `cli.py::check` calls `_read_feed(input)` with no error handling, and the
   `--input` option does not set `exists=True`. Reproduced 2026-11-16:
   `fqg check -i nope.csv -r rules.yaml` prints a `FileNotFoundError`
@@ -169,6 +169,10 @@ the same PR that fixes it.
   Verify: a CLI test with a non-existent `-i` path expects exit 2 and a
   message naming the path, not a traceback; the same for an unsupported
   extension (currently `typer.BadParameter`, check its exit code too).
+  Fixed: `cli.py::_load_feed_or_exit` turns a missing file, a directory, a
+  permission error, an unsupported extension or a pandas `ParserError` into a
+  one-line message naming the path and exit 2, for both `check` and `init`.
+  Covered by four CLI tests in `tests/test_rules_and_cli.py`.
 
 - [ ] **`fqg init` drafts a full rules file from a header-only sample and
   exits 0.** `draft.py::_column_rule` computes the blank ratio as `0.0` when
