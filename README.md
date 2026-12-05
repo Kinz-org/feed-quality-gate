@@ -142,7 +142,7 @@ partition is produced even when the overall gate fails.
 | --- | --- |
 | `0` | Gate passed. `warn` failures may still be present in the report. |
 | `1` | A `fail`-severity check failed. |
-| `2` | The rules file is missing or invalid - a config error, not a data verdict. |
+| `2` | The rules file is missing or invalid, or the feed file cannot be read (wrong path, a directory, unsupported format, unparseable) - a usage error, not a data verdict. |
 
 An unknown or misspelt key anywhere in the rules file (`freshnes:`,
 `quarantine_rows:`) is a config error: exit `2`, with the key's full path in the

@@ -265,6 +265,42 @@ class TestCli:
         res = runner.invoke(app, ["check", "-i", str(feed), "-r", str(rules)])
         assert res.exit_code != 0
 
+    def test_missing_feed_exits_two_with_the_path_not_a_traceback(self, tmp_path):
+        """A wrong -i path is a usage error (2), not a data failure (1)."""
+        missing = tmp_path / "nope.csv"
+        rules = _write_rules(tmp_path, RULES_BODY)
+        res = runner.invoke(app, ["check", "-i", str(missing), "-r", str(rules)])
+        assert res.exit_code == 2, res.output
+        assert str(missing) in res.output
+        assert "not found" in res.output
+        assert "Traceback" not in res.output
+        assert not isinstance(res.exception, FileNotFoundError)
+
+    def test_directory_as_feed_exits_two(self, tmp_path):
+        folder = tmp_path / "feed.csv"
+        folder.mkdir()
+        rules = _write_rules(tmp_path, RULES_BODY)
+        res = runner.invoke(app, ["check", "-i", str(folder), "-r", str(rules)])
+        assert res.exit_code == 2, res.output
+        assert str(folder) in res.output
+
+    def test_unsupported_format_exits_two_naming_the_path(self, tmp_path):
+        feed = tmp_path / "feed.xlsx"
+        feed.write_text("nope")
+        rules = _write_rules(tmp_path, RULES_BODY)
+        res = runner.invoke(app, ["check", "-i", str(feed), "-r", str(rules)])
+        assert res.exit_code == 2, res.output
+        assert "unsupported feed format: .xlsx" in res.output
+        assert str(feed) in res.output
+
+    def test_init_on_a_missing_sample_exits_two(self, tmp_path):
+        missing = tmp_path / "nope.csv"
+        out = tmp_path / "rules.yaml"
+        res = runner.invoke(app, ["init", "-i", str(missing), "-o", str(out)])
+        assert res.exit_code == 2, res.output
+        assert str(missing) in res.output
+        assert not out.exists()
+
     def test_explain_emits_the_resolved_rules(self, tmp_path):
         rules = _write_rules(tmp_path, RULES_BODY)
         res = runner.invoke(app, ["explain", "-r", str(rules)])

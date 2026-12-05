@@ -24,6 +24,10 @@ app = typer.Typer(
 )
 
 
+class FeedReadError(Exception):
+    """The feed file could not be opened or parsed - a setup problem, not bad data."""
+
+
 def _read_feed(path: Path) -> pd.DataFrame:
     """Load a feed by extension. CSV and Parquet cover every current producer."""
     suffix = path.suffix.lower()
@@ -33,7 +37,30 @@ def _read_feed(path: Path) -> pd.DataFrame:
         return pd.read_parquet(path)
     if suffix in {".json", ".jsonl"}:
         return pd.read_json(path, lines=suffix == ".jsonl")
-    raise typer.BadParameter(f"unsupported feed format: {path.suffix or '(none)'}")
+    raise FeedReadError(f"unsupported feed format: {path.suffix or '(none)'}")
+
+
+def _load_feed_or_exit(path: Path) -> pd.DataFrame:
+    """Read the feed, or print one line and exit 2 if it cannot be read at all.
+
+    Exit 1 means "the data failed a fail-severity check". A wrong path, a
+    directory, a permission problem or an unparseable file is a usage error,
+    like a bad rules file, so it gets exit 2 and no traceback.
+    """
+    try:
+        return _read_feed(path)
+    except FeedReadError as exc:
+        message = f"{path}: {exc}"
+    except FileNotFoundError:
+        message = f"{path}: feed file not found"
+    except IsADirectoryError:
+        message = f"{path}: is a directory, not a feed file"
+    except PermissionError:
+        message = f"{path}: permission denied"
+    except pd.errors.ParserError as exc:
+        message = f"{path}: could not parse feed: {exc}"
+    typer.secho(message, fg=typer.colors.RED, err=True)
+    raise typer.Exit(2)
 
 
 @app.command()
@@ -53,7 +80,7 @@ def check(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
 
-    df = _read_feed(input)
+    df = _load_feed_or_exit(input)
     result, clean_df, quarantined_df = gate(df, ruleset)
 
     if report:
@@ -109,7 +136,7 @@ def init(
         )
         raise typer.Exit(2)
 
-    draft = draft_rules(_read_feed(input), feed_id=feed_id or input.stem)
+    draft = draft_rules(_load_feed_or_exit(input), feed_id=feed_id or input.stem)
     text = render_yaml(draft, source=input.name)
 
     if output:
