@@ -174,8 +174,12 @@ the same PR that fixes it.
   one-line message naming the path and exit 2, for both `check` and `init`.
   Covered by four CLI tests in `tests/test_rules_and_cli.py`.
 
-- [ ] **`fqg init` drafts a full rules file from a header-only sample and
-  exits 0.** `draft.py::_column_rule` computes the blank ratio as `0.0` when
+- [x] **`fqg init` drafts a full rules file from a header-only sample and
+  exits 0.** (done 2026-12-09) `cli.py::init` now refuses a sample with no
+  rows: one line naming the path, exit 2, no file written and nothing on
+  stdout. Regression tests `tests/test_init.py::TestInitOnAnEmptySample`
+  (2 of 3 fail against the pre-fix code; the third pins that a one-row
+  sample still drafts). Original finding: `draft.py::_column_rule` computes the blank ratio as `0.0` when
   `len(df)` is 0, so every column is written as "missing on 0.0% of sample
   rows" with a strict `max_null_ratio: 0.02` and `quarantine: true`, as if
   the sample had proved them always populated. Reproduced 2026-11-27: a CSV
@@ -195,3 +199,27 @@ the same PR that fixes it.
   padded ids and EANs through `--clean` and `--quarantine` unchanged (for
   example by reading CSV with `dtype=str` or `keep_default_na`-aware string
   dtype, then checking the numeric checks still see numbers where needed).
+
+- [ ] **A zero-byte CSV, malformed JSON or corrupt Parquet file still exits 1
+  with a traceback.** `cli.py::_load_feed_or_exit` catches
+  `pd.errors.ParserError` but not `pd.errors.EmptyDataError` (a `ValueError`
+  subclass), the `ValueError` `pd.read_json` raises on bad JSON, or pyarrow's
+  `ArrowInvalid`. Reproduced 2026-12-09: `fqg check` on an empty `.csv`
+  (`EmptyDataError: No columns to parse from file`), on `{not json` saved as
+  `.json`, and on a text file saved as `.parquet` all print a traceback and
+  exit 1, the "a fail-severity check failed" code; `fqg init` does the same.
+  The README's exit-code table already promises exit 2 for an unparseable
+  feed. Verify: CLI tests for each of the three files expect exit 2 and a
+  one-line message naming the path, for both `check` and `init`.
+
+- [ ] **A misspelt `id_column` silently names offending rows by position.**
+  `checks.py::_row_ids` falls back to the frame index when `id_column` is not
+  in the feed, and nothing reports it. A missing `timestamp_column` or
+  completeness column already fails with a "not present in the feed"
+  message; a missing `id_column` does not. Reproduced 2026-12-09:
+  `id_column: productid` against `examples/sample_feed.csv` (column
+  `product_id`) runs normally and `quarantined_ids` holds row numbers, which a
+  downstream job would match against real product ids. Verify: a rules file
+  whose `id_column` is absent from the feed produces a visible result (a
+  `fail` or at least a `warn` naming the column), and quarantined ids are not
+  silently positional.

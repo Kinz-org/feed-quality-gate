@@ -129,3 +129,32 @@ class TestInitCli:
             app, ["init", "-i", "examples/sample_feed.csv", "--feed-id", "my-feed"]
         )
         assert "feed_id: my-feed" in res.output
+
+
+class TestInitOnAnEmptySample:
+    """A header-only sample must not yield a confident-looking rules file."""
+
+    def test_header_only_sample_exits_two_and_writes_nothing(self, tmp_path):
+        sample = tmp_path / "feed.csv"
+        sample.write_text("product_id,price,scraped_at\n")
+        out = tmp_path / "rules.yaml"
+        res = runner.invoke(app, ["init", "-i", str(sample), "-o", str(out)])
+        assert res.exit_code == 2, res.output
+        assert "no rows" in res.output
+        assert str(sample) in res.output
+        assert not out.exists()
+
+    def test_header_only_sample_prints_no_draft_to_stdout(self, tmp_path):
+        sample = tmp_path / "feed.csv"
+        sample.write_text("product_id,price,scraped_at\n")
+        res = runner.invoke(app, ["init", "-i", str(sample)])
+        assert res.exit_code == 2, res.output
+        assert "feed_id:" not in res.output
+        assert "max_null_ratio" not in res.output
+
+    def test_one_row_sample_still_drafts(self, tmp_path):
+        sample = tmp_path / "feed.csv"
+        sample.write_text("product_id,price\nP1,9.5\n")
+        res = runner.invoke(app, ["init", "-i", str(sample)])
+        assert res.exit_code == 0, res.output
+        assert "feed_id: feed" in res.output
