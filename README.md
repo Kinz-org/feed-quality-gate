@@ -97,7 +97,8 @@ quarantine on; a column that already has gaps gets `warn` with room above what
 was observed. Freshness keeps the 7-day default, because one sample cannot tell
 your update cadence. Review the draft before committing it. Without `-o` it
 prints to stdout; it will not overwrite an existing file unless you pass
-`--force`.
+`--force`. A sample with no rows (header only) is refused with exit `2`: every
+guess is read off the rows, so a draft from zero rows would only look informed.
 
 ## Use it as a library
 

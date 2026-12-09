@@ -136,7 +136,19 @@ def init(
         )
         raise typer.Exit(2)
 
-    draft = draft_rules(_load_feed_or_exit(input), feed_id=feed_id or input.stem)
+    sample = _load_feed_or_exit(input)
+    if sample.empty:
+        # Every guess below is read off the rows. With none, each column would
+        # be drafted as "missing on 0.0% of rows" and made strict, a rules
+        # file that looks evidence-based and is not. Refuse, like a bad path.
+        typer.secho(
+            f"{input}: the sample has no rows - draft rules from a sample with data",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(2)
+
+    draft = draft_rules(sample, feed_id=feed_id or input.stem)
     text = render_yaml(draft, source=input.name)
 
     if output:
