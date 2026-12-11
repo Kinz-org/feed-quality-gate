@@ -40,6 +40,25 @@ def _read_feed(path: Path) -> pd.DataFrame:
     raise FeedReadError(f"unsupported feed format: {path.suffix or '(none)'}")
 
 
+def _rows_as_written(path: Path, part: pd.DataFrame) -> pd.DataFrame:
+    """Return the rows of ``part`` exactly as the CSV feed spelled them.
+
+    The checks need pandas' type inference (a price column must be numeric),
+    but writing the inferred frame back out is a transformation: ``007``
+    becomes ``7``, an EAN loses its leading zero, ``9.90`` becomes ``9.9`` and
+    a literal ``NA`` becomes an empty field. A consumer joining ``--clean``
+    back on ``product_id`` would silently miss every padded id. So for CSV
+    the split rows are re-read as plain text and selected by position.
+    ``read_csv`` gives the frame a RangeIndex, so ``part``'s index labels are
+    the row positions in the file. Other formats carry their own types and
+    are returned unchanged.
+    """
+    if path.suffix.lower() not in {".csv", ".txt"}:
+        return part
+    verbatim = pd.read_csv(path, dtype=str, keep_default_na=False)
+    return verbatim.iloc[part.index.to_numpy()]
+
+
 def _load_feed_or_exit(path: Path) -> pd.DataFrame:
     """Read the feed, or print one line and exit 2 if it cannot be read at all.
 
@@ -88,10 +107,10 @@ def check(
         report.write_text(report_mod.to_json(result), encoding="utf-8")
     if clean:
         clean.parent.mkdir(parents=True, exist_ok=True)
-        clean_df.to_csv(clean, index=False)
+        _rows_as_written(input, clean_df).to_csv(clean, index=False)
     if quarantine:
         quarantine.parent.mkdir(parents=True, exist_ok=True)
-        quarantined_df.to_csv(quarantine, index=False)
+        _rows_as_written(input, quarantined_df).to_csv(quarantine, index=False)
     if html:
         html.parent.mkdir(parents=True, exist_ok=True)
         html.write_text(report_mod.to_html(result), encoding="utf-8")

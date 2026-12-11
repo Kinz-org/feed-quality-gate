@@ -188,7 +188,14 @@ the same PR that fixes it.
   a thousand. Verify: `fqg init` on a header-only CSV exits 2 with a message
   saying the sample has no rows, and writes no file.
 
-- [ ] **`--clean` / `--quarantine` CSVs rewrite id and code columns.**
+- [x] **`--clean` / `--quarantine` CSVs rewrite id and code columns.**
+  (done 2026-12-11) The checks still run on the type-inferred frame, but
+  `cli.py::_rows_as_written` re-reads a CSV feed as plain text
+  (`dtype=str, keep_default_na=False`) and writes the split rows from that,
+  selected by position, so `007`, `0612345678901`, `9.90` and a literal `NA`
+  come out exactly as they went in. Regression test
+  `tests/test_rules_and_cli.py::TestCli::test_clean_and_quarantine_csvs_keep_values_as_written`
+  fails against the pre-fix code. Original finding:
   `cli.py::_read_feed` calls `pd.read_csv(path)` with default type
   inference, so a column of zero-padded ids or EANs is read as integers and
   written back without the zeros. Reproduced 2026-11-27: `product_id`
@@ -223,3 +230,15 @@ the same PR that fixes it.
   whose `id_column` is absent from the feed produces a visible result (a
   `fail` or at least a `warn` naming the column), and quarantined ids are not
   silently positional.
+
+- [ ] **The JSON report's `quarantined_ids` drops leading zeros from CSV ids.**
+  The `--clean`/`--quarantine` files keep ids verbatim since 2026-12-11, but
+  the checks still read the CSV with type inference, so `_row_ids` returns
+  the inferred value. Reproduced 2026-12-11: a CSV row `007,,<ts>` with a
+  required `price` gives `"quarantined_ids": [7]` in `--report`, while the
+  quarantine CSV says `007`; the same applies to sample ids in each check's
+  message. A consumer matching the report's ids against the feed misses
+  them. Fix idea: read the configured `id_column` as text (`dtype={id_column:
+  str}`) in `check`; note this turns existing numeric ids in the JSON from
+  `1` to `"1"`, so say so in the README. Verify: that fixture reports
+  `["007"]`.
