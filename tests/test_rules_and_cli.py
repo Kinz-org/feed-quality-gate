@@ -230,6 +230,42 @@ class TestCli:
         assert "P3" not in clean_p.read_text()
         assert "P3" in held_p.read_text()
 
+    def test_clean_and_quarantine_csvs_keep_values_as_written(self, tmp_path):
+        """Regression: --clean/--quarantine wrote pandas' inferred types back
+        out, so padded ids and EANs lost their leading zeros (007 -> 7)."""
+        feed = tmp_path / "feed.csv"
+        feed.write_text(
+            "product_id,ean,price,note,scraped_at\n"
+            f"007,0612345678901,9.90,NA,{_RECENT}\n"
+            f"010,0000000000017,,keep,{_RECENT}\n"
+            f"011,0612345678918,12.50,,{_RECENT}\n",
+            encoding="utf-8",
+        )
+        rules = _write_rules(tmp_path, RULES_BODY)
+        clean_p = tmp_path / "out" / "clean.csv"
+        held_p = tmp_path / "out" / "held.csv"
+
+        res = runner.invoke(
+            app,
+            [
+                "check", "-i", str(feed), "-r", str(rules),
+                "--clean", str(clean_p),
+                "--quarantine", str(held_p),
+                "--quiet",
+            ],
+        )
+        # The checks still see a numeric price: the blank one fails the gate.
+        assert res.exit_code == 1, res.output
+        assert clean_p.read_text(encoding="utf-8").splitlines() == [
+            "product_id,ean,price,note,scraped_at",
+            f"007,0612345678901,9.90,NA,{_RECENT}",
+            f"011,0612345678918,12.50,,{_RECENT}",
+        ]
+        assert held_p.read_text(encoding="utf-8").splitlines() == [
+            "product_id,ean,price,note,scraped_at",
+            f"010,0000000000017,,keep,{_RECENT}",
+        ]
+
     def test_writes_html_report(self, tmp_path):
         rows = FRESH_ROWS + [
             {"product_id": "P3", "price": None, "scraped_at": _RECENT}
