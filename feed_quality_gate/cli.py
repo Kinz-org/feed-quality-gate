@@ -76,7 +76,11 @@ def _load_feed_or_exit(path: Path) -> pd.DataFrame:
         message = f"{path}: is a directory, not a feed file"
     except PermissionError:
         message = f"{path}: permission denied"
-    except pd.errors.ParserError as exc:
+    except ValueError as exc:
+        # One clause for every "the bytes are not a feed" error: pandas'
+        # ParserError and EmptyDataError (a zero-byte CSV), the ValueError
+        # read_json raises on bad JSON, pyarrow's ArrowInvalid on a file that
+        # is not Parquet, and UnicodeDecodeError. All subclass ValueError.
         message = f"{path}: could not parse feed: {exc}"
     typer.secho(message, fg=typer.colors.RED, err=True)
     raise typer.Exit(2)
