@@ -207,8 +207,14 @@ the same PR that fixes it.
   example by reading CSV with `dtype=str` or `keep_default_na`-aware string
   dtype, then checking the numeric checks still see numbers where needed).
 
-- [ ] **A zero-byte CSV, malformed JSON or corrupt Parquet file still exits 1
-  with a traceback.** `cli.py::_load_feed_or_exit` catches
+- [x] **A zero-byte CSV, malformed JSON or corrupt Parquet file still exits 1
+  with a traceback.** (done 2026-12-16) `_load_feed_or_exit` now catches
+  `ValueError`, the common base of `ParserError`, `EmptyDataError`,
+  `read_json`'s error, pyarrow's `ArrowInvalid` and `UnicodeDecodeError`, and
+  prints `<path>: could not parse feed: <reason>` with exit 2. Regression test
+  `tests/test_rules_and_cli.py::TestCli::test_unparseable_feed_exits_two_naming_the_path`
+  (8 cases, `check` and `init`) fails 8 of 8 against the pre-fix code.
+  Original finding: `cli.py::_load_feed_or_exit` catches
   `pd.errors.ParserError` but not `pd.errors.EmptyDataError` (a `ValueError`
   subclass), the `ValueError` `pd.read_json` raises on bad JSON, or pyarrow's
   `ArrowInvalid`. Reproduced 2026-12-09: `fqg check` on an empty `.csv`

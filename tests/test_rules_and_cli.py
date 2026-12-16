@@ -329,6 +329,34 @@ class TestCli:
         assert "unsupported feed format: .xlsx" in res.output
         assert str(feed) in res.output
 
+    @pytest.mark.parametrize(
+        ("name", "content"),
+        [
+            ("empty.csv", b""),
+            ("broken.json", b"{not json"),
+            ("broken.jsonl", b'{"product_id": 1}\n{not json\n'),
+            ("text.parquet", b"this is not a parquet file\n"),
+        ],
+    )
+    @pytest.mark.parametrize("command", ["check", "init"])
+    def test_unparseable_feed_exits_two_naming_the_path(self, tmp_path, name, content, command):
+        """An empty or corrupt file is a usage error (2), never the data-failed 1."""
+        feed = tmp_path / name
+        feed.write_bytes(content)
+        out = tmp_path / "rules.yaml"
+        if command == "check":
+            args = ["check", "-i", str(feed), "-r", str(_write_rules(tmp_path, RULES_BODY))]
+        else:
+            args = ["init", "-i", str(feed), "-o", str(out)]
+        res = runner.invoke(app, args)
+        assert res.exit_code == 2, res.output
+        assert str(feed) in res.output
+        assert "could not parse feed" in res.output
+        assert "Traceback" not in res.output
+        assert not isinstance(res.exception, ValueError)
+        if command == "init":
+            assert not out.exists()
+
     def test_init_on_a_missing_sample_exits_two(self, tmp_path):
         missing = tmp_path / "nope.csv"
         out = tmp_path / "rules.yaml"
