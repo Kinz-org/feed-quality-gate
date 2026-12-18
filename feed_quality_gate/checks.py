@@ -99,6 +99,31 @@ def check_row_count(df: pd.DataFrame, rule: RowCountRule) -> CheckResult:
     )
 
 
+def check_id_column(df: pd.DataFrame, id_column: str) -> CheckResult:
+    """Fail when the configured ``id_column`` is not a column of the feed.
+
+    Every row-level check names offending rows by this column and falls back
+    to row positions when it is absent. Without this check a misspelt
+    ``id_column`` went unreported and ``quarantined_ids`` silently held row
+    numbers, which a downstream job would match against real ids.
+    """
+    if id_column in df.columns:
+        return CheckResult(
+            name="id_column",
+            passed=True,
+            message=f"id column {id_column!r} is present",
+        )
+    return CheckResult(
+        name="id_column",
+        passed=False,
+        message=(
+            f"id column {id_column!r} is not present in the feed - offending "
+            "rows are named by row position instead of by id"
+        ),
+        details={"missing_column": id_column},
+    )
+
+
 def check_freshness(
     df: pd.DataFrame,
     rule: FreshnessRule,
