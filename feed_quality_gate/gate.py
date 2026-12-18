@@ -19,6 +19,7 @@ from .checks import (
     as_utc,
     check_completeness,
     check_freshness,
+    check_id_column,
     check_per_source_completeness,
     check_row_count,
     check_stuck_value_cluster,
@@ -43,6 +44,9 @@ def evaluate(
 
     if rules.row_count.enabled:
         results.append(check_row_count(df, rules.row_count))
+
+    if rules.id_column is not None:
+        results.append(check_id_column(df, rules.id_column))
 
     if rules.freshness.enabled:
         results.append(

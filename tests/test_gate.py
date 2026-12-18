@@ -42,6 +42,32 @@ class TestEmptyFeed:
         assert "row_count" not in [r.name for r in report.results]
 
 
+class TestIdColumn:
+    """Regression: a misspelt id_column went unreported and quarantined_ids
+    silently held row positions instead of ids."""
+
+    def _with_id(self, rules, id_column):
+        return Rules.from_mapping({**rules.model_dump(mode="json"), "id_column": id_column})
+
+    def test_misspelt_id_column_fails_the_gate_and_names_it(self, clean_feed, rules, now):
+        report = evaluate(clean_feed, self._with_id(rules, "productid"), now=now)
+        assert not report.gate_passed
+        assert [r.name for r in report.failures] == ["id_column"]
+        assert "'productid'" in report.failures[0].message
+        assert "row position" in report.failures[0].message
+
+    def test_present_id_column_passes(self, clean_feed, rules, now):
+        column = clean_feed.columns[0]
+        report = evaluate(clean_feed, self._with_id(rules, column), now=now)
+        assert report.gate_passed
+        assert report.score == 100
+        assert any(r.name == "id_column" and r.passed for r in report.results)
+
+    def test_no_id_column_configured_adds_no_check(self, clean_feed, rules, now):
+        report = evaluate(clean_feed, self._with_id(rules, None), now=now)
+        assert "id_column" not in [r.name for r in report.results]
+
+
 class TestEvaluate:
     def test_naive_now_is_accepted_and_reported_as_utc(self, clean_feed, rules, now):
         """Regression: evaluate(now=<naive>) crashed in the freshness check, and

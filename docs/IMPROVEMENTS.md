@@ -225,7 +225,10 @@ the same PR that fixes it.
   feed. Verify: CLI tests for each of the three files expect exit 2 and a
   one-line message naming the path, for both `check` and `init`.
 
-- [ ] **A misspelt `id_column` silently names offending rows by position.**
+- [x] **A misspelt `id_column` silently names offending rows by position.** (done 2026-12-18)
+  Fixed: new `check_id_column` runs whenever `id_column` is set and fails,
+  naming the column, when the feed lacks it. Regression tests in
+  `tests/test_gate.py::TestIdColumn`.
   `checks.py::_row_ids` falls back to the frame index when `id_column` is not
   in the feed, and nothing reports it. A missing `timestamp_column` or
   completeness column already fails with a "not present in the feed"
@@ -248,3 +251,23 @@ the same PR that fixes it.
   str}`) in `check`; note this turns existing numeric ids in the JSON from
   `1` to `"1"`, so say so in the README. Verify: that fixture reports
   `["007"]`.
+
+- [ ] **`per_source_completeness` double-counts offending ids on a non-unique index.**
+  `checks.py::check_per_source_completeness` collects offending rows with
+  `df.loc[sub.index[sub["__blank"]]]`, i.e. by index *label*. On a frame
+  whose index repeats a label (the library API accepts any frame; `gate()`
+  was already fixed for this on 2026-10-26), every row sharing the label is
+  picked up. Reproduced 2026-12-18: index `[0, 0, 1]`, prices
+  `[1, None, 3]`, sources `[a, a, b]` gives `count=1` but
+  `offending=[0, 0]` - the good row is reported alongside the bad one.
+  Verify: that fixture reports exactly one offending id; select by position
+  (a boolean mask aligned with `df`) instead of by label.
+
+- [ ] **Freshness ignores unparseable timestamps unless every one is junk.**
+  `check_freshness` coerces the timestamp column with `errors="coerce"` and
+  only reports when *all* values are NaT. Reproduced 2026-12-18: values
+  `["2026-12-17", "garbage", "n/a", "x"]` pass as "1.0d old" with no mention
+  that 3 of 4 rows had no usable date - the same silent partial failure the
+  check already reports for future-dated rows (`future_rows`). Verify: the
+  message and `details` carry an `unparseable_rows` count when some (not
+  all) timestamps fail to parse; the verdict itself can stay unchanged.
