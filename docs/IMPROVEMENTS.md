@@ -240,7 +240,7 @@ the same PR that fixes it.
   `fail` or at least a `warn` naming the column), and quarantined ids are not
   silently positional.
 
-- [ ] **The JSON report's `quarantined_ids` drops leading zeros from CSV ids.**
+- [x] **The JSON report's `quarantined_ids` drops leading zeros from CSV ids.** (done 2026-12-23: `check` reads the configured `id_column` as text)
   The `--clean`/`--quarantine` files keep ids verbatim since 2026-12-11, but
   the checks still read the CSV with type inference, so `_row_ids` returns
   the inferred value. Reproduced 2026-12-11: a CSV row `007,,<ts>` with a

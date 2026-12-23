@@ -28,11 +28,18 @@ class FeedReadError(Exception):
     """The feed file could not be opened or parsed - a setup problem, not bad data."""
 
 
-def _read_feed(path: Path) -> pd.DataFrame:
-    """Load a feed by extension. CSV and Parquet cover every current producer."""
+def _read_feed(path: Path, id_column: str | None = None) -> pd.DataFrame:
+    """Load a feed by extension. CSV and Parquet cover every current producer.
+
+    For CSV the configured ``id_column`` is read as text: ids are labels, not
+    numbers, and type inference turns ``007`` into ``7`` in the JSON report's
+    ``quarantined_ids`` and in every check message, so a consumer matching
+    them against the feed misses the row. Other columns keep their inferred
+    types (a price must still be numeric for the checks).
+    """
     suffix = path.suffix.lower()
     if suffix in {".csv", ".txt"}:
-        return pd.read_csv(path)
+        return pd.read_csv(path, dtype={id_column: str} if id_column else None)
     if suffix in {".parquet", ".pq"}:
         return pd.read_parquet(path)
     if suffix in {".json", ".jsonl"}:
@@ -59,7 +66,7 @@ def _rows_as_written(path: Path, part: pd.DataFrame) -> pd.DataFrame:
     return verbatim.iloc[part.index.to_numpy()]
 
 
-def _load_feed_or_exit(path: Path) -> pd.DataFrame:
+def _load_feed_or_exit(path: Path, id_column: str | None = None) -> pd.DataFrame:
     """Read the feed, or print one line and exit 2 if it cannot be read at all.
 
     Exit 1 means "the data failed a fail-severity check". A wrong path, a
@@ -67,7 +74,7 @@ def _load_feed_or_exit(path: Path) -> pd.DataFrame:
     like a bad rules file, so it gets exit 2 and no traceback.
     """
     try:
-        return _read_feed(path)
+        return _read_feed(path, id_column)
     except FeedReadError as exc:
         message = f"{path}: {exc}"
     except FileNotFoundError:
@@ -103,7 +110,7 @@ def check(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
 
-    df = _load_feed_or_exit(input)
+    df = _load_feed_or_exit(input, ruleset.id_column)
     result, clean_df, quarantined_df = gate(df, ruleset)
 
     if report:
