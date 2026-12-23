@@ -266,6 +266,43 @@ class TestCli:
             f"010,0000000000017,,keep,{_RECENT}",
         ]
 
+    def test_json_report_keeps_csv_ids_as_written(self, tmp_path):
+        """Regression: the checks read the CSV with type inference, so the
+        report's quarantined_ids (and sample ids in messages) said 7 where the
+        feed and the quarantine CSV say 007."""
+        feed = tmp_path / "feed.csv"
+        feed.write_text(
+            "product_id,price,scraped_at\n"
+            f"007,,{_RECENT}\n"
+            f"011,12.50,{_RECENT}\n",
+            encoding="utf-8",
+        )
+        rules = _write_rules(tmp_path, RULES_BODY)
+        report_p = tmp_path / "out" / "report.json"
+
+        res = runner.invoke(
+            app,
+            ["check", "-i", str(feed), "-r", str(rules), "--report", str(report_p), "--quiet"],
+        )
+        assert res.exit_code == 1, res.output
+        payload = json.loads(report_p.read_text(encoding="utf-8"))
+        assert payload["quarantined_ids"] == ["007"]
+        assert "007" in json.dumps(payload["results"])
+
+    def test_id_column_as_text_keeps_other_columns_typed(self, tmp_path):
+        """Only the id column is read as text; price stays numeric, so a
+        well-formed feed with numeric-looking ids still passes."""
+        feed = tmp_path / "feed.csv"
+        feed.write_text(
+            "product_id,price,scraped_at\n"
+            f"001,9.90,{_RECENT}\n"
+            f"002,12.50,{_RECENT}\n",
+            encoding="utf-8",
+        )
+        rules = _write_rules(tmp_path, RULES_BODY)
+        res = runner.invoke(app, ["check", "-i", str(feed), "-r", str(rules), "--quiet"])
+        assert res.exit_code == 0, res.output
+
     def test_writes_html_report(self, tmp_path):
         rows = FRESH_ROWS + [
             {"product_id": "P3", "price": None, "scraped_at": _RECENT}

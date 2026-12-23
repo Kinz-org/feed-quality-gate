@@ -81,6 +81,11 @@ fqg check -i examples/sample_feed.csv -r rules.example.yaml \
 colour-coded PASS/FAIL/WARN table per check - for anyone who would rather open
 a file than pipe JSON through `jq`.
 
+For a CSV feed the `id_column` is read as text, so ids in the report
+(`quarantined_ids` and the sample ids in check messages) are spelled exactly as
+in the feed: `"007"`, not `7`. Numeric-looking ids therefore appear as JSON
+strings (`"1"`, not `1`) since 2026-12-23.
+
 `fqg explain -r rules.example.yaml` prints the rule set as the gate actually
 resolved it, defaults included.
 
