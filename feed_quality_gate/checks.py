@@ -347,7 +347,11 @@ def check_per_source_completeness(
         )
 
     blank = _is_blank(df[rule.column])
-    work = pd.DataFrame({"__source": df[rule.source_column], "__blank": blank})
+    # Positional index: offending rows are picked with ``iloc`` below, so a
+    # non-unique index label cannot pull a valid row in alongside a blank one.
+    work = pd.DataFrame(
+        {"__source": df[rule.source_column].to_numpy(), "__blank": blank.to_numpy()}
+    )
 
     offending: dict[str, dict[str, Any]] = {}
     offending_ids: list = []
@@ -360,7 +364,7 @@ def check_per_source_completeness(
         if ratio > rule.max_null_ratio:
             label = "<missing>" if pd.isna(source) else str(source)
             offending[label] = {"count": count, "total": total, "ratio": round(ratio, 6)}
-            blank_ids_in_group = df.loc[sub.index[sub["__blank"]]]
+            blank_ids_in_group = df.iloc[sub.index[sub["__blank"]]]
             offending_ids.extend(_row_ids(blank_ids_in_group, id_column))
 
     passed = not offending

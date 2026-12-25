@@ -299,6 +299,35 @@ class TestQuarantineSelection:
 
 
 class TestPerSourceCompleteness:
+    def test_non_unique_index_reports_only_the_blank_row(self):
+        """A repeated index label must not pull the valid row into offending."""
+        df = pd.DataFrame(
+            {"price": [1.0, None, 3.0], "source": ["a", "a", "b"]},
+            index=[0, 0, 1],
+        )
+        rule = PerSourceCompletenessRule(
+            column="price", source_column="source", max_null_ratio=0.10, min_source_rows=1
+        )
+        r = check_per_source_completeness(df, rule)
+        assert not r.passed
+        assert r.count == 1
+        assert r.offending == [0]
+
+    def test_non_unique_index_names_the_blank_row_by_id(self):
+        df = pd.DataFrame(
+            {
+                "product_id": ["P1", "P2", "P3"],
+                "price": [1.0, None, 3.0],
+                "source": ["a", "a", "b"],
+            },
+            index=[0, 0, 1],
+        )
+        rule = PerSourceCompletenessRule(
+            column="price", source_column="source", max_null_ratio=0.10, min_source_rows=1
+        )
+        r = check_per_source_completeness(df, rule, "product_id")
+        assert r.offending == ["P2"]
+
     def test_collapsed_source_fails_though_global_rate_looks_survivable(
         self, multi_source_feed
     ):

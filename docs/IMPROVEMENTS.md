@@ -252,7 +252,7 @@ the same PR that fixes it.
   `1` to `"1"`, so say so in the README. Verify: that fixture reports
   `["007"]`.
 
-- [ ] **`per_source_completeness` double-counts offending ids on a non-unique index.**
+- [x] **`per_source_completeness` double-counts offending ids on a non-unique index.** (done 2026-12-25: rows are grouped and selected by position, so a repeated index label no longer pulls the valid row in; regression tests `tests/test_checks.py::TestPerSourceCompleteness::test_non_unique_index_*` fail against the pre-fix code)
   `checks.py::check_per_source_completeness` collects offending rows with
   `df.loc[sub.index[sub["__blank"]]]`, i.e. by index *label*. On a frame
   whose index repeats a label (the library API accepts any frame; `gate()`
@@ -271,3 +271,23 @@ the same PR that fixes it.
   check already reports for future-dated rows (`future_rows`). Verify: the
   message and `details` carry an `unparseable_rows` count when some (not
   all) timestamps fail to parse; the verdict itself can stay unchanged.
+
+- [ ] **`stuck_value_cluster` crashes on a non-unique index.**
+  `checks.py::check_stuck_value_cluster` marks clustered rows with
+  `in_cluster[values.index[...]] = True`, a label assignment. Reproduced
+  2026-12-25: index `[0, 0, 1, 2, 2]`, prices `[9.99, 1.0, 9.99, 9.99, None]`,
+  `max_share: 0.5`, `min_cluster_rows: 3` raises pandas `InvalidIndexError:
+  Reindexing only valid with uniquely valued Index objects` instead of
+  returning a result - the same non-unique-index class `gate()` and
+  `per_source_completeness` were fixed for. `evaluate()` would crash with it.
+  Verify: that fixture returns a failing result with `count == 3` and
+  `offending` naming exactly the three 9.99 rows; build the mask by position.
+
+- [ ] **JSON feeds still lose leading zeros in `quarantined_ids`.**
+  `cli.py::_read_feed` reads the configured `id_column` as text only for CSV;
+  the `.json`/`.jsonl` branch calls `pd.read_json` with its default dtype
+  inference, which turns the string `"007"` into the integer `7`. Reproduced
+  2026-12-25: a `.json` feed with `"product_id": "007"` and a null required
+  `price` gives `"quarantined_ids": [7]` in `--report`. The 2026-12-23 fix
+  for CSV says ids are labels, not numbers; JSON was left out. Verify: that
+  fixture reports `["007"]` (e.g. `dtype={id_column: str}` in `read_json`).
