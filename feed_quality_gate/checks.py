@@ -194,11 +194,18 @@ def check_freshness(
     cutoff = pd.Timestamp(now) + pd.Timedelta(hours=rule.future_tolerance_hours)
     future = ts > cutoff
     future_rows = int(future.sum())
-    future_note = (
-        f"; {future_rows} row(s) dated in the future were ignored"
-        if future_rows
-        else ""
-    )
+    # A value that is present but did not parse is as much a data problem as a
+    # future-dated one: `["2026-12-17", "garbage", "n/a", "x"]` used to pass as
+    # "1.0d old" with no hint that three rows had no usable date. Blank cells
+    # are not counted - a missing timestamp is a completeness concern.
+    raw = df[timestamp_column]
+    present = raw.notna() & (raw.astype("string").str.strip() != "")
+    unparseable_rows = int((ts.isna() & present).sum())
+    notes = ""
+    if future_rows:
+        notes += f"; {future_rows} row(s) dated in the future were ignored"
+    if unparseable_rows:
+        notes += f"; {unparseable_rows} row(s) with an unparseable timestamp were ignored"
     plausible = ts[~future].dropna()
 
     if plausible.empty:
@@ -210,10 +217,16 @@ def check_freshness(
                 f"every parseable timestamp in {timestamp_column!r} is in the "
                 f"future ({future_rows} row(s) after {cutoff.isoformat()}) - "
                 "cannot tell whether this feed is stale"
+                + (
+                    f"; {unparseable_rows} row(s) with an unparseable timestamp"
+                    if unparseable_rows
+                    else ""
+                )
             ),
             details={
                 "max_age_days": rule.max_age_days,
                 "future_rows": future_rows,
+                "unparseable_rows": unparseable_rows,
             },
         )
 
@@ -228,13 +241,14 @@ def check_freshness(
         message=(
             f"newest row is {age_days:.1f}d old "
             f"(limit {rule.max_age_days:g}d, newest {newest.isoformat()})"
-            f"{future_note}"
+            f"{notes}"
         ),
         details={
             "age_days": round(age_days, 3),
             "max_age_days": rule.max_age_days,
             "newest": newest.isoformat(),
             "future_rows": future_rows,
+            "unparseable_rows": unparseable_rows,
         },
     )
 

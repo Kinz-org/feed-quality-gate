@@ -164,6 +164,45 @@ class TestFreshness:
         assert lenient.passed
         assert lenient.details["future_rows"] == 0
 
+    def test_partly_unparseable_timestamps_are_reported(self, now):
+        """Regression: junk timestamps were silent unless every one was junk."""
+        rule = FreshnessRule(max_age_days=7)
+        newest = (now - timedelta(days=1)).isoformat()
+        df = pd.DataFrame({"scraped_at": [newest, "garbage", "n/a", "x"]})
+
+        r = check_freshness(df, rule, "scraped_at", now=now)
+
+        assert r.passed  # the verdict still rests on the rows that did parse
+        assert r.details["unparseable_rows"] == 3
+        assert "3 row(s) with an unparseable timestamp" in r.message
+
+    def test_blank_timestamps_are_not_counted_as_unparseable(self, now):
+        rule = FreshnessRule(max_age_days=7)
+        newest = (now - timedelta(days=1)).isoformat()
+        df = pd.DataFrame({"scraped_at": [newest, None, "", "  "]})
+
+        r = check_freshness(df, rule, "scraped_at", now=now)
+
+        assert r.passed
+        assert r.details["unparseable_rows"] == 0
+        assert "unparseable" not in r.message
+
+    def test_clean_feed_reports_zero_unparseable_rows(self, clean_feed, rules, now):
+        r = check_freshness(clean_feed, rules.freshness, "scraped_at", now=now)
+        assert r.details["unparseable_rows"] == 0
+        assert "unparseable" not in r.message
+
+    def test_unparseable_rows_reported_when_the_rest_is_in_the_future(self, now):
+        rule = FreshnessRule(max_age_days=7)
+        df = pd.DataFrame({"scraped_at": ["2099-01-01", "garbage"]})
+
+        r = check_freshness(df, rule, "scraped_at", now=now)
+
+        assert not r.passed
+        assert r.details["future_rows"] == 1
+        assert r.details["unparseable_rows"] == 1
+        assert "1 row(s) with an unparseable timestamp" in r.message
+
     def test_naive_now_is_treated_as_utc_not_a_crash(self, clean_feed, rules, now):
         """Regression: a tz-naive ``now`` raised a bare pandas TypeError."""
         naive = now.astimezone(UTC).replace(tzinfo=None)
