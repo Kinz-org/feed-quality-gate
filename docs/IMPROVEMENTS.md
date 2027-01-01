@@ -263,7 +263,7 @@ the same PR that fixes it.
   Verify: that fixture reports exactly one offending id; select by position
   (a boolean mask aligned with `df`) instead of by label.
 
-- [ ] **Freshness ignores unparseable timestamps unless every one is junk.**
+- [x] **Freshness ignores unparseable timestamps unless every one is junk.** (done 2027-01-01: `check_freshness` now counts present-but-unparseable values, names them in the message and adds `unparseable_rows` to `details`; blank cells are not counted; verdict unchanged; regression tests `tests/test_checks.py::TestFreshness::test_*unparseable*` fail against the pre-fix code)
   `check_freshness` coerces the timestamp column with `errors="coerce"` and
   only reports when *all* values are NaT. Reproduced 2026-12-18: values
   `["2026-12-17", "garbage", "n/a", "x"]` pass as "1.0d old" with no mention
@@ -291,3 +291,15 @@ the same PR that fixes it.
   `price` gives `"quarantined_ids": [7]` in `--report`. The 2026-12-23 fix
   for CSV says ids are labels, not numbers; JSON was left out. Verify: that
   fixture reports `["007"]` (e.g. `dtype={id_column: str}` in `read_json`).
+
+- [ ] **Freshness mis-reads a feed whose timestamps mix ISO formats.**
+  `checks.py::check_freshness` calls `pd.to_datetime(..., errors="coerce",
+  utc=True)` without `format="mixed"`, so pandas infers one format from the
+  first value and coerces every differently-shaped value to NaT.
+  `draft.py` already passes `format="mixed"` for the same reason. Reproduced
+  2027-01-01 (pandas 3.1.2, `now` = 2027-01-01): values `["2026-11-01",
+  "2026-12-31T10:00:00Z", "2026-12-31 09:00:00+01:00"]` with `max_age_days: 7`
+  fail as "61.0d old" with "2 row(s) with an unparseable timestamp" - a fresh
+  feed rejected as stale because its first row is date-only. Verify: that
+  fixture passes with `unparseable_rows == 0` and `newest` on 2026-12-31;
+  real junk (`"garbage"`) is still counted as unparseable.
